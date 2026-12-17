@@ -1,51 +1,46 @@
-"""Futoshiki solver: bitmask domains, queue propagation, MRV search.
-
-Each cell holds a bitmask of the values it can still take (bit v-1 for
-value v).  Propagation is driven by a work queue of cells whose domain
-shrank: a settled cell removes its value from its row and column, and
-every inequality trims the smaller cell below the larger cell's largest
-remaining value and the larger cell above the smaller cell's smallest.
-When the queue drains, rows and columns are scanned for hidden singles
-(a value that fits in only one cell of the unit).  Search branches on
-the undecided cell with the fewest values left, most constrained first.
-"""
 import os
 
-# Peers (same row or column) and units (rows and columns) per grid size.
-PEERS = {}
-UNITS = {}
-for _n in range(4, 9):
-    _peers = []
-    for _r in range(_n):
-        for _c in range(_n):
-            _peers.append(tuple(
-                [_r * _n + _k for _k in range(_n) if _k != _c] +
-                [_k * _n + _c for _k in range(_n) if _k != _r]))
-    PEERS[_n] = _peers
-    UNITS[_n] = (
-        [tuple(_r * _n + _k for _k in range(_n)) for _r in range(_n)] +
-        [tuple(_k * _n + _c for _k in range(_n)) for _c in range(_n)])
-ROW_OF = {n: [i // n for i in range(n * n)] for n in range(4, 9)}
-COL_OF = {n: [i % n for i in range(n * n)] for n in range(4, 9)}
+# Mask tables for values 1..8 (bit v-1): popcount, bits above the lowest
+# set bit, bits below the highest set bit, and the value of a lone bit.
+POP = [bin(i).count('1') for i in range(256)]
+GT = [0] * 256
+LT = [0] * 256
+VAL = [0] * 256
+for _i in range(1, 256):
+    GT[_i] = 255 & ~((_i & -_i) * 2 - 1)
+    LT[_i] = (1 << (_i.bit_length() - 1)) - 1
+    VAL[_i] = _i.bit_length()
+
+TAB = {}
+
+
+def tables(n):
+    t = TAB.get(n)
+    if t is None:
+        rows = [tuple(range(r * n, r * n + n)) for r in range(n)]
+        cols = [tuple(range(c, n * n, n)) for c in range(n)]
+        peers = [rows[r][:c] + rows[r][c + 1:] +
+                 cols[c][:r] + cols[c][r + 1:]
+                 for r in range(n) for c in range(n)]
+        t = (peers, rows + cols,
+             [(r, n + c) for r in range(n) for c in range(n)])
+        TAB[n] = t
+    return t
 
 
 def solve_one(n, givens, pairs):
-    """Return the solved grid as a flat list of values, row by row."""
     m = n * n
     full = (1 << n) - 1
-    peers = PEERS[n]
-    units = UNITS[n]
-    greater = [[] for _ in range(m)]   # cells that must exceed this one
-    smaller = [[] for _ in range(m)]   # cells that must stay below this one
+    peers, units, rowcol = tables(n)
+    greater = [[] for _ in range(m)]
+    smaller = [[] for _ in range(m)]
     degree = [0] * m
     for a, b in pairs:
         greater[a].append(b)
         smaller[b].append(a)
         degree[a] += 1
         degree[b] += 1
-
-    # Chain bounds: a cell below a chain of k inequalities is at most
-    # n - k, and above a chain of k it is at least k + 1.
+    order = sorted(range(m), key=lambda i: -degree[i])
     lo = [1] * m
     hi = [n] * m
     for _ in range(n):
@@ -59,7 +54,6 @@ def solve_one(n, givens, pairs):
                 changed = True
         if not changed:
             break
-
     dom = [0] * m
     for i in range(m):
         g = givens[i]
@@ -68,110 +62,110 @@ def solve_one(n, givens, pairs):
         else:
             dom[i] = full & ~((1 << (lo[i] - 1)) - 1) & ((1 << hi[i]) - 1)
 
-    row_of = ROW_OF[n]
-    col_of = COL_OF[n]
-
     def propagate(dom, queue):
+        append = queue.append
+        pop = queue.pop
+        gt_tab = GT
+        lt_tab = LT
         inqueue = bytearray(m)
         for c in queue:
             inqueue[c] = 1
-        # Rows and columns that changed since their last hidden-single
-        # scan; only those need rescanning.
+        done = bytearray(m)  # singletons already fully propagated here
         dirty = bytearray(2 * n)
-        for i in range(2 * n):
-            dirty[i] = 1
         while True:
             while queue:
-                c = queue.pop()
+                c = pop()
                 inqueue[c] = 0
                 d = dom[c]
                 if not d:
                     return False
-                dirty[row_of[c]] = 1
-                dirty[n + col_of[c]] = 1
                 if d & (d - 1) == 0:
+                    if done[c]:
+                        continue
+                    done[c] = 1
                     nd = ~d
                     for p in peers[c]:
-                        if dom[p] & d:
-                            v = dom[p] & nd
+                        dp = dom[p]
+                        if dp & d:
+                            v = dp & nd
                             if not v:
                                 return False
                             dom[p] = v
                             if not inqueue[p]:
                                 inqueue[p] = 1
-                                queue.append(p)
-                # Inequalities: neighbours above c must exceed c's
-                # smallest value; neighbours below must stay under
-                # c's largest value.
-                gt = full & ~((1 << (d & -d).bit_length()) - 1)
-                for g in greater[c]:
-                    v = dom[g] & gt
-                    if v != dom[g]:
-                        if not v:
-                            return False
-                        dom[g] = v
-                        if not inqueue[g]:
-                            inqueue[g] = 1
-                            queue.append(g)
-                lt = (1 << (d.bit_length() - 1)) - 1
-                for s in smaller[c]:
-                    v = dom[s] & lt
-                    if v != dom[s]:
-                        if not v:
-                            return False
-                        dom[s] = v
-                        if not inqueue[s]:
-                            inqueue[s] = 1
-                            queue.append(s)
-            # Hidden singles: a value that fits in one cell of a unit
-            # belongs to that cell.  `once` collects the values seen in
-            # the unit and `twice` those seen in at least two cells, so
-            # once & ~twice is exactly the hidden singles.
+                                append(p)
+                ru, cu = rowcol[c]
+                dirty[ru] = 1
+                dirty[cu] = 1
+                g = greater[c]
+                if g:
+                    gt = gt_tab[d] & full
+                    for x in g:
+                        dx = dom[x]
+                        v = dx & gt
+                        if v != dx:
+                            if not v:
+                                return False
+                            dom[x] = v
+                            if not inqueue[x]:
+                                inqueue[x] = 1
+                                append(x)
+                s = smaller[c]
+                if s:
+                    lt = lt_tab[d]
+                    for x in s:
+                        dx = dom[x]
+                        v = dx & lt
+                        if v != dx:
+                            if not v:
+                                return False
+                            dom[x] = v
+                            if not inqueue[x]:
+                                inqueue[x] = 1
+                                append(x)
             found = False
             for ui in range(2 * n):
                 if not dirty[ui]:
                     continue
                 dirty[ui] = 0
-                unit = units[ui]
                 once = 0
                 twice = 0
-                for c in unit:
+                for c in units[ui]:
                     d = dom[c]
                     twice |= once & d
                     once |= d
+                    if twice == full:
+                        break
                 if once != full:
                     return False
                 singles = once & ~twice
                 if singles:
-                    for c in unit:
+                    for c in units[ui]:
                         hit = dom[c] & singles
                         if hit and dom[c] != hit:
                             if hit & (hit - 1):
                                 return False
                             dom[c] = hit
-                            dirty[row_of[c]] = 1
-                            dirty[n + col_of[c]] = 1
+                            ru, cu = rowcol[c]
+                            dirty[ru] = 1
+                            dirty[cu] = 1
                             if not inqueue[c]:
                                 inqueue[c] = 1
-                                queue.append(c)
+                                append(c)
                             found = True
             if not found and not queue:
                 return True
 
     def search(dom):
-        # Branch on the undecided cell with the fewest values left;
-        # break ties towards the cell in the most inequalities.
+        pop_tab = POP
         best = -1
         best_size = n + 1
-        best_degree = -1
-        for c in range(m):
-            size = dom[c].bit_count()
-            if 1 < size < best_size or (
-                    size == best_size and degree[c] > best_degree):
+        for c in order:
+            size = pop_tab[dom[c]]
+            if 1 < size < best_size:
                 best = c
                 best_size = size
-                best_degree = degree[c]
-                if size == 2 and degree[c] >= 3:
+                if size == 2:
                     break
         if best < 0:
             return dom
@@ -187,22 +181,19 @@ def solve_one(n, givens, pairs):
                     return solved
         return None
 
-    # Only givens and inequality endpoints can shrink anything first;
-    # every other cell is queued when its domain actually changes.
     seed = [i for i in range(m) if givens[i]]
     for a, b in pairs:
         seed.append(a)
         seed.append(b)
     if not propagate(dom, seed):
         return [0] * m
-    solved = search(dom)
-    return [d.bit_length() for d in solved]
+    return [VAL[d] for d in search(dom)]
 
 
 def run(data):
     nums = list(map(int, data.split()))
     pos = 1
-    out = []
+    out = bytearray()
     for _ in range(nums[0]):
         n, k = nums[pos], nums[pos + 1]
         pos += 2
@@ -215,16 +206,18 @@ def run(data):
             pairs.append((r1 * n + c1, r2 * n + c2))
         grid = solve_one(n, givens, pairs)
         for r in range(n):
-            out.append(' '.join(map(str, grid[r * n:(r + 1) * n])))
-    return ('\n'.join(out) + '\n').encode()
+            for v in grid[r * n:(r + 1) * n]:
+                out.append(48 + v)
+                out.append(32)
+            out[-1] = 10
+    return bytes(out)
 
 
 def main():
     in_dir = os.environ.get('MAKEFUN_INPUT_DIR') or '/input'
     out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
     try:
-        names = [name for name in os.listdir(in_dir)
-                 if name.endswith('.in')]
+        names = [x for x in os.listdir(in_dir) if x.endswith('.in')]
     except OSError:
         names = []
     if names:
