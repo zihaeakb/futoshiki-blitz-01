@@ -2,7 +2,7 @@ import os
 
 # Mask tables for values 1..8 (bit v-1): popcount, bits above the lowest
 # set bit, bits below the highest set bit, and the value of a lone bit.
-POP = [bin(i).count('1') for i in range(256)]
+POP = tuple(bin(i).count('1') for i in range(256))
 GT = [0] * 256
 LT = [0] * 256
 VAL = [0] * 256
@@ -10,6 +10,9 @@ for _i in range(1, 256):
     GT[_i] = 255 & ~((_i & -_i) * 2 - 1)
     LT[_i] = (1 << (_i.bit_length() - 1)) - 1
     VAL[_i] = _i.bit_length()
+GT = tuple(GT)
+LT = tuple(LT)
+VAL = tuple(VAL)
 
 TAB = {}
 
@@ -23,7 +26,8 @@ def tables(n):
                  cols[c][:r] + cols[c][r + 1:]
                  for r in range(n) for c in range(n)]
         t = (peers, rows + cols,
-             [(r, n + c) for r in range(n) for c in range(n)])
+             [r for r in range(n) for c in range(n)],
+             [n + c for r in range(n) for c in range(n)])
         TAB[n] = t
     return t
 
@@ -31,16 +35,27 @@ def tables(n):
 def solve_one(n, givens, pairs):
     m = n * n
     full = (1 << n) - 1
-    peers, units, rowcol = tables(n)
-    greater = [[] for _ in range(m)]
-    smaller = [[] for _ in range(m)]
+    peers, units, rowu, colu = tables(n)
+    greater = [None] * m
+    smaller = [None] * m
     degree = [0] * m
     for a, b in pairs:
-        greater[a].append(b)
-        smaller[b].append(a)
+        g = greater[a]
+        if g is None:
+            greater[a] = [b]
+        else:
+            g.append(b)
+        s = smaller[b]
+        if s is None:
+            smaller[b] = [a]
+        else:
+            s.append(a)
         degree[a] += 1
         degree[b] += 1
-    order = sorted(range(m), key=lambda i: -degree[i])
+    buckets = [[] for _ in range(max(degree, default=0) + 1)]
+    for i in range(m):
+        buckets[degree[i]].append(i)
+    order = [i for bucket in reversed(buckets) for i in bucket]
     lo = [1] * m
     hi = [n] * m
     for _ in range(n):
@@ -54,24 +69,27 @@ def solve_one(n, givens, pairs):
                 changed = True
         if not changed:
             break
-    dom = [0] * m
-    for i in range(m):
-        g = givens[i]
-        if g:
-            dom[i] = 1 << (g - 1)
-        else:
-            dom[i] = full & ~((1 << (lo[i] - 1)) - 1) & ((1 << hi[i]) - 1)
+    dom = [(1 << (g - 1)) if g else
+           full & ~((1 << (l - 1)) - 1) & ((1 << h) - 1)
+           for g, l, h in zip(givens, lo, hi)]
 
     def propagate(dom, queue):
+        peers_l = peers
+        units_l = units
+        greater_l = greater
+        smaller_l = smaller
+        rowu_l = rowu
+        colu_l = colu
+        full_l = full
         append = queue.append
         pop = queue.pop
         gt_tab = GT
         lt_tab = LT
-        inqueue = bytearray(m)
+        inqueue = [0] * m
         for c in queue:
             inqueue[c] = 1
-        done = bytearray(m)  # singletons already fully propagated here
-        dirty = bytearray(2 * n)
+        done = [0] * m  # singletons already fully propagated here
+        dirty = [0] * (2 * n)
         while True:
             while queue:
                 c = pop()
@@ -84,7 +102,7 @@ def solve_one(n, givens, pairs):
                         continue
                     done[c] = 1
                     nd = ~d
-                    for p in peers[c]:
+                    for p in peers_l[c]:
                         dp = dom[p]
                         if dp & d:
                             v = dp & nd
@@ -94,12 +112,11 @@ def solve_one(n, givens, pairs):
                             if not inqueue[p]:
                                 inqueue[p] = 1
                                 append(p)
-                ru, cu = rowcol[c]
-                dirty[ru] = 1
-                dirty[cu] = 1
-                g = greater[c]
+                dirty[rowu_l[c]] = 1
+                dirty[colu_l[c]] = 1
+                g = greater_l[c]
                 if g:
-                    gt = gt_tab[d] & full
+                    gt = gt_tab[d] & full_l
                     for x in g:
                         dx = dom[x]
                         v = dx & gt
@@ -110,7 +127,7 @@ def solve_one(n, givens, pairs):
                             if not inqueue[x]:
                                 inqueue[x] = 1
                                 append(x)
-                s = smaller[c]
+                s = smaller_l[c]
                 if s:
                     lt = lt_tab[d]
                     for x in s:
@@ -130,25 +147,24 @@ def solve_one(n, givens, pairs):
                 dirty[ui] = 0
                 once = 0
                 twice = 0
-                for c in units[ui]:
+                for c in units_l[ui]:
                     d = dom[c]
                     twice |= once & d
                     once |= d
-                    if twice == full:
+                    if twice == full_l:
                         break
-                if once != full:
+                if once != full_l:
                     return False
                 singles = once & ~twice
                 if singles:
-                    for c in units[ui]:
+                    for c in units_l[ui]:
                         hit = dom[c] & singles
                         if hit and dom[c] != hit:
                             if hit & (hit - 1):
                                 return False
                             dom[c] = hit
-                            ru, cu = rowcol[c]
-                            dirty[ru] = 1
-                            dirty[cu] = 1
+                            dirty[rowu_l[c]] = 1
+                            dirty[colu_l[c]] = 1
                             if not inqueue[c]:
                                 inqueue[c] = 1
                                 append(c)
@@ -193,7 +209,7 @@ def solve_one(n, givens, pairs):
 def run(data):
     nums = list(map(int, data.split()))
     pos = 1
-    out = bytearray()
+    out = []
     for _ in range(nums[0]):
         n, k = nums[pos], nums[pos + 1]
         pos += 2
