@@ -25,6 +25,8 @@ for _n in range(4, 9):
     UNITS[_n] = (
         [tuple(_r * _n + _k for _k in range(_n)) for _r in range(_n)] +
         [tuple(_k * _n + _c for _k in range(_n)) for _c in range(_n)])
+ROW_OF = {n: [i // n for i in range(n * n)] for n in range(4, 9)}
+COL_OF = {n: [i % n for i in range(n * n)] for n in range(4, 9)}
 
 
 def solve_one(n, givens, pairs):
@@ -66,10 +68,18 @@ def solve_one(n, givens, pairs):
         else:
             dom[i] = full & ~((1 << (lo[i] - 1)) - 1) & ((1 << hi[i]) - 1)
 
+    row_of = ROW_OF[n]
+    col_of = COL_OF[n]
+
     def propagate(dom, queue):
         inqueue = bytearray(m)
         for c in queue:
             inqueue[c] = 1
+        # Rows and columns that changed since their last hidden-single
+        # scan; only those need rescanning.
+        dirty = bytearray(2 * n)
+        for i in range(2 * n):
+            dirty[i] = 1
         while True:
             while queue:
                 c = queue.pop()
@@ -77,6 +87,8 @@ def solve_one(n, givens, pairs):
                 d = dom[c]
                 if not d:
                     return False
+                dirty[row_of[c]] = 1
+                dirty[n + col_of[c]] = 1
                 if d & (d - 1) == 0:
                     nd = ~d
                     for p in peers[c]:
@@ -112,32 +124,38 @@ def solve_one(n, givens, pairs):
                             inqueue[s] = 1
                             queue.append(s)
             # Hidden singles: a value that fits in one cell of a unit
-            # belongs to that cell.
+            # belongs to that cell.  `once` collects the values seen in
+            # the unit and `twice` those seen in at least two cells, so
+            # once & ~twice is exactly the hidden singles.
             found = False
-            for unit in units:
-                count = [0] * (n + 1)
-                last = [0] * (n + 1)
+            for ui in range(2 * n):
+                if not dirty[ui]:
+                    continue
+                dirty[ui] = 0
+                unit = units[ui]
+                once = 0
+                twice = 0
                 for c in unit:
                     d = dom[c]
-                    while d:
-                        bit = d & -d
-                        v = bit.bit_length()
-                        count[v] += 1
-                        last[v] = c
-                        d ^= bit
-                for v in range(1, n + 1):
-                    if count[v] == 1:
-                        c = last[v]
-                        bit = 1 << (v - 1)
-                        if dom[c] != bit:
-                            dom[c] = bit
+                    twice |= once & d
+                    once |= d
+                if once != full:
+                    return False
+                singles = once & ~twice
+                if singles:
+                    for c in unit:
+                        hit = dom[c] & singles
+                        if hit and dom[c] != hit:
+                            if hit & (hit - 1):
+                                return False
+                            dom[c] = hit
+                            dirty[row_of[c]] = 1
+                            dirty[n + col_of[c]] = 1
                             if not inqueue[c]:
                                 inqueue[c] = 1
                                 queue.append(c)
                             found = True
-                    elif count[v] == 0:
-                        return False
-            if not found:
+            if not found and not queue:
                 return True
 
     def search(dom):
@@ -169,7 +187,13 @@ def solve_one(n, givens, pairs):
                     return solved
         return None
 
-    if not propagate(dom, list(range(m))):
+    # Only givens and inequality endpoints can shrink anything first;
+    # every other cell is queued when its domain actually changes.
+    seed = [i for i in range(m) if givens[i]]
+    for a, b in pairs:
+        seed.append(a)
+        seed.append(b)
+    if not propagate(dom, seed):
         return [0] * m
     solved = search(dom)
     return [d.bit_length() for d in solved]
