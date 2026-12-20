@@ -2,126 +2,99 @@ import os
 GT=b'\x00\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\x80\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\x00\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\x80\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe'
 LT=b'\x00\x00\x01\x01\x03\x03\x03\x03\x07\x07\x07\x07\x07\x07\x07\x07\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f????????????????????????????????????????????????????????????????\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f'
 POP=b'\x00\x01\x01\x02\x01\x02\x02\x03\x01\x02\x02\x03\x02\x03\x03\x04\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x04\x05\x05\x06\x05\x06\x06\x07\x05\x06\x06\x07\x06\x07\x07\x08'
+DIG=b'0120300040000000500000000000000060000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000'
 TAB={}
-def tab(n):
- t=TAB.get(n)
- if t is None:
-  R=[tuple(range(r*n,r*n+n)) for r in range(n)];C=[tuple(range(c,n*n,n)) for c in range(n)]
-  t=([R[r][:c]+R[r][c+1:]+C[c][:r]+C[c][r+1:] for r in range(n) for c in range(n)],R+C,[r for r in range(n) for c in range(n)],[n+c for r in range(n) for c in range(n)])
-  TAB[n]=t
- return t
-def solve(n,gv,pr):
- m=n*n;fu=(1<<n)-1;pe,un,ru,cu=tab(n)
- gr=[None]*m;sm=[None]*m;dg=[0]*m
- for a,b in pr:
-  g=gr[a];gr[a]=[b] if g is None else g+[b]
-  s=sm[b];sm[b]=[a] if s is None else s+[a]
-  dg[a]+=1;dg[b]+=1
- od=sorted(range(m),key=dg.__getitem__,reverse=True)
- lo=[1]*m;hi=[n]*m
- for _ in range(n):
-  cg=0
-  for a,b in pr:
-   if lo[b]<=lo[a]:lo[b]=lo[a]+1;cg=1
-   if hi[a]>=hi[b]:hi[a]=hi[b]-1;cg=1
-  if not cg:break
- dm=[1<<(g-1) if g else (1<<h)-(1<<(l-1)) for g,l,h in zip(gv,lo,hi)]
- def prop(dm,qu):
-  ap=qu.append;pp=qu.pop;P,U,G,S,R,C,F,D=pe,un,gr,sm,ru,cu,fu,dg;GTl=GT;LTl=LT
-  iq=[0]*m;dn=[0]*m;dt=[0]*(2*n)
-  for c in qu:iq[c]=1
-  while 1:
-   while qu:
-    c=pp();iq[c]=0;d=dm[c]
-    if not d:return 0
-    if d&(d-1)==0:
-     if dn[c]:continue
-     dn[c]=1;nd=~d
-     for p in P[c]:
-      dp=dm[p]
-      if dp&d:
-       v=dp&nd
-       if not v:return 0
-       dm[p]=v
-       if not iq[p]:
-        if D[p] or v&(v-1)==0:iq[p]=1;ap(p)
-        else:dt[R[p]]=dt[C[p]]=1
-    dt[R[c]]=dt[C[c]]=1
-    g=G[c]
-    if g:
-     gt=GTl[d]
-     for x in g:
-      dx=dm[x];v=dx&gt
-      if v!=dx:
-       if not v:return 0
-       dm[x]=v
-       if not iq[x]:
-        if D[x] or v&(v-1)==0:iq[x]=1;ap(x)
-        else:dt[R[x]]=dt[C[x]]=1
-    s=S[c]
-    if s:
-     lt=LTl[d]
-     for x in s:
-      dx=dm[x];v=dx&lt
-      if v!=dx:
-       if not v:return 0
-       dm[x]=v
-       if not iq[x]:
-        if D[x] or v&(v-1)==0:iq[x]=1;ap(x)
-        else:dt[R[x]]=dt[C[x]]=1
-   fd=0
-   for ui in range(2*n):
-    if not dt[ui]:continue
-    dt[ui]=0;on=tw=0
-    for c in U[ui]:
-     d=dm[c];tw|=on&d;on|=d
-     if tw==F:break
-    if on!=F:return 0
-    sg=on&~tw
-    if sg:
-     for c in U[ui]:
-      ht=dm[c]&sg
-      if ht and dm[c]!=ht:
-       if ht&(ht-1):return 0
-       dm[c]=ht;dt[R[c]]=dt[C[c]]=fd=1
-       if not iq[c]:iq[c]=1;ap(c)
-   if not fd and not qu:return 1
- def srch(dm,PP=POP,od=od):
-  bc=-1;bs=9
-  for c in od:
-   d=dm[c]
-   if d&(d-1):
-    s=PP[d]
-    if s<bs:
-     bc=c;bs=s
-     if s==2:break
-  if bc<0:return dm
-  d=dm[bc]
-  while d:
-   bit=d&-d;d^=bit;ch=dm[:];ch[bc]=bit
-   if prop(ch,[bc]):
-    r=srch(ch)
-    if r is not None:return r
-  return None
- sd=list(dict.fromkeys([i for i,g in enumerate(gv) if g]+[x for p in pr for x in p]))
- if not prop(dm,sd):return [0]*m
- return [d.bit_length() for d in srch(dm)]
 def run(da):
- nu=list(map(int,da.split()));ps=1;ou=bytearray();ap=ou.append
+ nu=list(map(int,da.split()));ps=1;ou=[]
  for _ in range(nu[0]):
-  n,k=nu[ps],nu[ps+1];ps+=2;gv=nu[ps:ps+n*n];ps+=n*n;pr=[]
-  for _ in range(k):
-   r1,c1,r2,c2=nu[ps:ps+4];ps+=4;pr.append((r1*n+c1,r2*n+c2))
-  gd=solve(n,gv,pr)
-  for r in range(n):
-   for v in gd[r*n:(r+1)*n]:ap(48+v);ap(32)
-   ou[-1]=10
- return bytes(ou)
-def main():
+  n,k=nu[ps],nu[ps+1];ps+=2;m=n*n;fu=(1<<n)-1;gv=nu[ps:ps+m];ps+=m
+  pr=[(nu[ps+4*i]*n+nu[ps+4*i+1],nu[ps+4*i+2]*n+nu[ps+4*i+3]) for i in range(k)];ps+=4*k
+  t=TAB.get(n)
+  if t is None:
+   R=[tuple(range(r*n,r*n+n)) for r in range(n)];C=[tuple(range(c,m,n)) for c in range(n)]
+   t=([tuple(x for x in R[c//n]+C[c%n] if x!=c) for c in range(m)],R+C,[c//n for c in range(m)],[n+c%n for c in range(m)])
+   TAB[n]=t
+  pe,un,ru,cu=t
+  gr=[[] for _ in range(m)]
+  for a,b in pr:
+   gr[a].append((b,GT));gr[b].append((a,LT))
+  dg=[len(x) for x in gr];od=sorted(range(m),key=dg.__getitem__,reverse=True)
+  lo=[1]*m;hi=[n]*m
+  for _ in range(n):
+   cg=0
+   for a,b in pr:
+    if lo[b]<=lo[a]:lo[b]=lo[a]+1;cg=1
+    if hi[a]>=hi[b]:hi[a]=hi[b]-1;cg=1
+   if not cg:break
+  rn=range(2*n)
+  dm=[1<<(g-1) if g else (1<<h)-(1<<(l-1)) for g,l,h in zip(gv,lo,hi)]
+  def prop(dm,qu):
+   ap=qu.append;pp=qu.pop;P,U,G,R,C,F=pe,un,gr,ru,cu,fu
+   iq=[0]*m;dt=[0]*16
+   for c in qu:iq[c]=1
+   while 1:
+    while qu:
+     c=pp();iq[c]=0;d=dm[c]
+     if not d:return 0
+     if d&(d-1)==0:
+      nd=~d
+      for p in P[c]:
+       dp=dm[p]
+       if dp&d:
+        v=dp&nd
+        if not v:return 0
+        dm[p]=v
+        if not iq[p]:
+         if G[p] or v&(v-1)==0:iq[p]=1;ap(p)
+         else:dt[R[p]]=dt[C[p]]=1
+     dt[R[c]]=dt[C[c]]=1
+     for x,T in G[c]:
+      dx=dm[x];v=dx&T[d]
+      if v!=dx:
+       if not v:return 0
+       dm[x]=v
+       if not iq[x]:
+        if G[x] or v&(v-1)==0:iq[x]=1;ap(x)
+        else:dt[R[x]]=dt[C[x]]=1
+    fd=0
+    for ui in rn:
+     if not dt[ui]:continue
+     dt[ui]=0;on=tw=0
+     for c in U[ui]:
+      d=dm[c];tw|=on&d;on|=d
+      if tw==F:break
+     if on!=F:return 0
+     sg=on&~tw
+     if sg:
+      for c in U[ui]:
+       e=dm[c];ht=e&sg
+       if ht and e!=ht:
+        if ht&(ht-1):return 0
+        dm[c]=ht;dt[R[c]]=dt[C[c]]=fd=1
+        if not iq[c]:iq[c]=1;ap(c)
+    if not fd and not qu:return 1
+  def srch(dm,PP=POP,od=od):
+   bc=-1;bs=9
+   for c in od:
+    d=dm[c]
+    if d&(d-1):
+     s=PP[d]
+     if s<bs:
+      bc=c;bs=s
+      if s==2:break
+   if bc<0:return dm
+   d=dm[bc]
+   while d:
+    bit=d&-d;d^=bit;ch=dm[:];ch[bc]=bit
+    if prop(ch,[bc]):
+     r=srch(ch)
+     if r is not None:return r
+   return None
+  sd=list({i for i,g in enumerate(gv) if g}|{x for p in pr for x in p})
+  if prop(dm,sd):dm=srch(dm)
+  rw=bytearray(b' '*2*m);rw[::2]=bytes(dm).translate(DIG);rw[2*n-1::2*n]=b'\n'*n;ou.append(rw)
+ return b''.join(ou)
+if __name__=='__main__':
  i=os.environ.get('MAKEFUN_INPUT_DIR') or '/input';o=os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
- nm=[x for x in os.listdir(i) if x.endswith('.in')]
- if nm:
-  nm=nm[0];open(o+'/'+nm[:-3]+'.out','wb').write(run(open(i+'/'+nm,'rb').read()))
- else:
-  import sys;sys.stdout.buffer.write(run(sys.stdin.buffer.read()))
-if __name__=='__main__':main()
+ f=[x for x in os.listdir(i) if x[-3:]=='.in'][0]
+ open(o+'/'+f[:-3]+'.out','wb').write(run(open(i+'/'+f,'rb').read()))
