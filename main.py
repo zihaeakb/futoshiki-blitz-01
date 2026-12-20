@@ -27,7 +27,7 @@ def solve(n,gv,pr):
   if not cg:break
  dm=[1<<(g-1) if g else (1<<h)-(1<<(l-1)) for g,l,h in zip(gv,lo,hi)]
  def prop(dm,qu):
-  ap=qu.append;pp=qu.pop;P,U,G,S,R,C,F=pe,un,gr,sm,ru,cu,fu;GTl=GT;LTl=LT
+  ap=qu.append;pp=qu.pop;P,U,G,S,R,C,F,D=pe,un,gr,sm,ru,cu,fu,dg;GTl=GT;LTl=LT
   iq=[0]*m;dn=[0]*m;dt=[0]*(2*n)
   for c in qu:iq[c]=1
   while 1:
@@ -44,7 +44,7 @@ def solve(n,gv,pr):
        if not v:return 0
        dm[p]=v
        if not iq[p]:
-        if dg[p] or v&(v-1)==0:iq[p]=1;ap(p)
+        if D[p] or v&(v-1)==0:iq[p]=1;ap(p)
         else:dt[R[p]]=dt[C[p]]=1
     dt[R[c]]=dt[C[c]]=1
     g=G[c]
@@ -56,7 +56,7 @@ def solve(n,gv,pr):
        if not v:return 0
        dm[x]=v
        if not iq[x]:
-        if dg[x] or v&(v-1)==0:iq[x]=1;ap(x)
+        if D[x] or v&(v-1)==0:iq[x]=1;ap(x)
         else:dt[R[x]]=dt[C[x]]=1
     s=S[c]
     if s:
@@ -67,7 +67,7 @@ def solve(n,gv,pr):
        if not v:return 0
        dm[x]=v
        if not iq[x]:
-        if dg[x] or v&(v-1)==0:iq[x]=1;ap(x)
+        if D[x] or v&(v-1)==0:iq[x]=1;ap(x)
         else:dt[R[x]]=dt[C[x]]=1
    fd=0
    for ui in range(2*n):
@@ -86,12 +86,12 @@ def solve(n,gv,pr):
        dm[c]=ht;dt[R[c]]=dt[C[c]]=fd=1
        if not iq[c]:iq[c]=1;ap(c)
    if not fd and not qu:return 1
- def srch(dm):
+ def srch(dm,PP=POP,od=od):
   bc=-1;bs=9
   for c in od:
    d=dm[c]
    if d&(d-1):
-    s=POP[d]
+    s=PP[d]
     if s<bs:
      bc=c;bs=s
      if s==2:break
