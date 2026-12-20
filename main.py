@@ -1,251 +1,127 @@
 import os
-
-# Mask tables for values 1..8 (bit v-1): popcount, bits above the lowest
-# set bit, bits below the highest set bit, and the value of a lone bit.
-POP = tuple(bin(i).count('1') for i in range(256))
-GT = [0] * 256
-LT = [0] * 256
-VAL = [0] * 256
-for _i in range(1, 256):
-    GT[_i] = 255 & ~((_i & -_i) * 2 - 1)
-    LT[_i] = (1 << (_i.bit_length() - 1)) - 1
-    VAL[_i] = _i.bit_length()
-GT = tuple(GT)
-LT = tuple(LT)
-VAL = tuple(VAL)
-
-TAB = {}
-
-
-def tables(n):
-    t = TAB.get(n)
-    if t is None:
-        rows = [tuple(range(r * n, r * n + n)) for r in range(n)]
-        cols = [tuple(range(c, n * n, n)) for c in range(n)]
-        peers = [rows[r][:c] + rows[r][c + 1:] +
-                 cols[c][:r] + cols[c][r + 1:]
-                 for r in range(n) for c in range(n)]
-        t = (peers, rows + cols,
-             [r for r in range(n) for c in range(n)],
-             [n + c for r in range(n) for c in range(n)])
-        TAB[n] = t
-    return t
-
-
-def solve_one(n, givens, pairs):
-    m = n * n
-    full = (1 << n) - 1
-    peers, units, rowu, colu = tables(n)
-    greater = [None] * m
-    smaller = [None] * m
-    degree = [0] * m
-    for a, b in pairs:
-        g = greater[a]
-        if g is None:
-            greater[a] = [b]
-        else:
-            g.append(b)
-        s = smaller[b]
-        if s is None:
-            smaller[b] = [a]
-        else:
-            s.append(a)
-        degree[a] += 1
-        degree[b] += 1
-    buckets = [[] for _ in range(max(degree, default=0) + 1)]
-    for i in range(m):
-        buckets[degree[i]].append(i)
-    order = [i for bucket in reversed(buckets) for i in bucket]
-    lo = [1] * m
-    hi = [n] * m
-    for _ in range(n):
-        changed = False
-        for a, b in pairs:
-            if lo[b] < lo[a] + 1:
-                lo[b] = lo[a] + 1
-                changed = True
-            if hi[a] > hi[b] - 1:
-                hi[a] = hi[b] - 1
-                changed = True
-        if not changed:
-            break
-    dom = [(1 << (g - 1)) if g else
-           full & ~((1 << (l - 1)) - 1) & ((1 << h) - 1)
-           for g, l, h in zip(givens, lo, hi)]
-
-    def propagate(dom, queue):
-        peers_l = peers
-        units_l = units
-        greater_l = greater
-        smaller_l = smaller
-        rowu_l = rowu
-        colu_l = colu
-        full_l = full
-        append = queue.append
-        pop = queue.pop
-        gt_tab = GT
-        lt_tab = LT
-        inqueue = [0] * m
-        for c in queue:
-            inqueue[c] = 1
-        done = [0] * m  # singletons already fully propagated here
-        dirty = [0] * (2 * n)
-        while True:
-            while queue:
-                c = pop()
-                inqueue[c] = 0
-                d = dom[c]
-                if not d:
-                    return False
-                if d & (d - 1) == 0:
-                    if done[c]:
-                        continue
-                    done[c] = 1
-                    nd = ~d
-                    for p in peers_l[c]:
-                        dp = dom[p]
-                        if dp & d:
-                            v = dp & nd
-                            if not v:
-                                return False
-                            dom[p] = v
-                            if not inqueue[p]:
-                                inqueue[p] = 1
-                                append(p)
-                dirty[rowu_l[c]] = 1
-                dirty[colu_l[c]] = 1
-                g = greater_l[c]
-                if g:
-                    gt = gt_tab[d] & full_l
-                    for x in g:
-                        dx = dom[x]
-                        v = dx & gt
-                        if v != dx:
-                            if not v:
-                                return False
-                            dom[x] = v
-                            if not inqueue[x]:
-                                inqueue[x] = 1
-                                append(x)
-                s = smaller_l[c]
-                if s:
-                    lt = lt_tab[d]
-                    for x in s:
-                        dx = dom[x]
-                        v = dx & lt
-                        if v != dx:
-                            if not v:
-                                return False
-                            dom[x] = v
-                            if not inqueue[x]:
-                                inqueue[x] = 1
-                                append(x)
-            found = False
-            for ui in range(2 * n):
-                if not dirty[ui]:
-                    continue
-                dirty[ui] = 0
-                once = 0
-                twice = 0
-                for c in units_l[ui]:
-                    d = dom[c]
-                    twice |= once & d
-                    once |= d
-                    if twice == full_l:
-                        break
-                if once != full_l:
-                    return False
-                singles = once & ~twice
-                if singles:
-                    for c in units_l[ui]:
-                        hit = dom[c] & singles
-                        if hit and dom[c] != hit:
-                            if hit & (hit - 1):
-                                return False
-                            dom[c] = hit
-                            dirty[rowu_l[c]] = 1
-                            dirty[colu_l[c]] = 1
-                            if not inqueue[c]:
-                                inqueue[c] = 1
-                                append(c)
-                            found = True
-            if not found and not queue:
-                return True
-
-    def search(dom):
-        pop_tab = POP
-        best = -1
-        best_size = n + 1
-        for c in order:
-            size = pop_tab[dom[c]]
-            if 1 < size < best_size:
-                best = c
-                best_size = size
-                if size == 2:
-                    break
-        if best < 0:
-            return dom
-        d = dom[best]
-        while d:
-            bit = d & -d
-            d ^= bit
-            child = dom[:]
-            child[best] = bit
-            if propagate(child, [best]):
-                solved = search(child)
-                if solved is not None:
-                    return solved
-        return None
-
-    seed = [i for i in range(m) if givens[i]]
-    for a, b in pairs:
-        seed.append(a)
-        seed.append(b)
-    if not propagate(dom, seed):
-        return [0] * m
-    return [VAL[d] for d in search(dom)]
-
-
-def run(data):
-    nums = list(map(int, data.split()))
-    pos = 1
-    out = []
-    for _ in range(nums[0]):
-        n, k = nums[pos], nums[pos + 1]
-        pos += 2
-        givens = nums[pos:pos + n * n]
-        pos += n * n
-        pairs = []
-        for _ in range(k):
-            r1, c1, r2, c2 = nums[pos:pos + 4]
-            pos += 4
-            pairs.append((r1 * n + c1, r2 * n + c2))
-        grid = solve_one(n, givens, pairs)
-        for r in range(n):
-            for v in grid[r * n:(r + 1) * n]:
-                out.append(48 + v)
-                out.append(32)
-            out[-1] = 10
-    return bytes(out)
-
-
+GT=b'\x00\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\x80\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\x00\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\x80\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xc0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xe0\xfe\xfc\xfe\xf8\xfe\xfc\xfe\xf0\xfe\xfc\xfe\xf8\xfe\xfc\xfe'
+LT=b'\x00\x00\x01\x01\x03\x03\x03\x03\x07\x07\x07\x07\x07\x07\x07\x07\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x0f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f\x1f????????????????????????????????????????????????????????????????\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f\x7f'
+POP=b'\x00\x01\x01\x02\x01\x02\x02\x03\x01\x02\x02\x03\x02\x03\x03\x04\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x01\x02\x02\x03\x02\x03\x03\x04\x02\x03\x03\x04\x03\x04\x04\x05\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x02\x03\x03\x04\x03\x04\x04\x05\x03\x04\x04\x05\x04\x05\x05\x06\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x03\x04\x04\x05\x04\x05\x05\x06\x04\x05\x05\x06\x05\x06\x06\x07\x04\x05\x05\x06\x05\x06\x06\x07\x05\x06\x06\x07\x06\x07\x07\x08'
+TAB={}
+def tab(n):
+ t=TAB.get(n)
+ if t is None:
+  R=[tuple(range(r*n,r*n+n)) for r in range(n)];C=[tuple(range(c,n*n,n)) for c in range(n)]
+  t=([R[r][:c]+R[r][c+1:]+C[c][:r]+C[c][r+1:] for r in range(n) for c in range(n)],R+C,[r for r in range(n) for c in range(n)],[n+c for r in range(n) for c in range(n)])
+  TAB[n]=t
+ return t
+def solve(n,gv,pr):
+ m=n*n;fu=(1<<n)-1;pe,un,ru,cu=tab(n)
+ gr=[None]*m;sm=[None]*m;dg=[0]*m
+ for a,b in pr:
+  g=gr[a];gr[a]=[b] if g is None else g+[b]
+  s=sm[b];sm[b]=[a] if s is None else s+[a]
+  dg[a]+=1;dg[b]+=1
+ od=sorted(range(m),key=dg.__getitem__,reverse=True)
+ lo=[1]*m;hi=[n]*m
+ for _ in range(n):
+  cg=0
+  for a,b in pr:
+   if lo[b]<=lo[a]:lo[b]=lo[a]+1;cg=1
+   if hi[a]>=hi[b]:hi[a]=hi[b]-1;cg=1
+  if not cg:break
+ dm=[1<<(g-1) if g else (1<<h)-(1<<(l-1)) for g,l,h in zip(gv,lo,hi)]
+ def prop(dm,qu):
+  ap=qu.append;pp=qu.pop;P,U,G,S,R,C,F=pe,un,gr,sm,ru,cu,fu;GTl=GT;LTl=LT
+  iq=[0]*m;dn=[0]*m;dt=[0]*(2*n)
+  for c in qu:iq[c]=1
+  while 1:
+   while qu:
+    c=pp();iq[c]=0;d=dm[c]
+    if not d:return 0
+    if d&(d-1)==0:
+     if dn[c]:continue
+     dn[c]=1;nd=~d
+     for p in P[c]:
+      dp=dm[p]
+      if dp&d:
+       v=dp&nd
+       if not v:return 0
+       dm[p]=v
+       if not iq[p]:
+        if dg[p] or v&(v-1)==0:iq[p]=1;ap(p)
+        else:dt[R[p]]=dt[C[p]]=1
+    dt[R[c]]=dt[C[c]]=1
+    g=G[c]
+    if g:
+     gt=GTl[d]
+     for x in g:
+      dx=dm[x];v=dx&gt
+      if v!=dx:
+       if not v:return 0
+       dm[x]=v
+       if not iq[x]:
+        if dg[x] or v&(v-1)==0:iq[x]=1;ap(x)
+        else:dt[R[x]]=dt[C[x]]=1
+    s=S[c]
+    if s:
+     lt=LTl[d]
+     for x in s:
+      dx=dm[x];v=dx&lt
+      if v!=dx:
+       if not v:return 0
+       dm[x]=v
+       if not iq[x]:
+        if dg[x] or v&(v-1)==0:iq[x]=1;ap(x)
+        else:dt[R[x]]=dt[C[x]]=1
+   fd=0
+   for ui in range(2*n):
+    if not dt[ui]:continue
+    dt[ui]=0;on=tw=0
+    for c in U[ui]:
+     d=dm[c];tw|=on&d;on|=d
+     if tw==F:break
+    if on!=F:return 0
+    sg=on&~tw
+    if sg:
+     for c in U[ui]:
+      ht=dm[c]&sg
+      if ht and dm[c]!=ht:
+       if ht&(ht-1):return 0
+       dm[c]=ht;dt[R[c]]=dt[C[c]]=fd=1
+       if not iq[c]:iq[c]=1;ap(c)
+   if not fd and not qu:return 1
+ def srch(dm):
+  bc=-1;bs=9
+  for c in od:
+   d=dm[c]
+   if d&(d-1):
+    s=POP[d]
+    if s<bs:
+     bc=c;bs=s
+     if s==2:break
+  if bc<0:return dm
+  d=dm[bc]
+  while d:
+   bit=d&-d;d^=bit;ch=dm[:];ch[bc]=bit
+   if prop(ch,[bc]):
+    r=srch(ch)
+    if r is not None:return r
+  return None
+ sd=list(dict.fromkeys([i for i,g in enumerate(gv) if g]+[x for p in pr for x in p]))
+ if not prop(dm,sd):return [0]*m
+ return [d.bit_length() for d in srch(dm)]
+def run(da):
+ nu=list(map(int,da.split()));ps=1;ou=bytearray();ap=ou.append
+ for _ in range(nu[0]):
+  n,k=nu[ps],nu[ps+1];ps+=2;gv=nu[ps:ps+n*n];ps+=n*n;pr=[]
+  for _ in range(k):
+   r1,c1,r2,c2=nu[ps:ps+4];ps+=4;pr.append((r1*n+c1,r2*n+c2))
+  gd=solve(n,gv,pr)
+  for r in range(n):
+   for v in gd[r*n:(r+1)*n]:ap(48+v);ap(32)
+   ou[-1]=10
+ return bytes(ou)
 def main():
-    in_dir = os.environ.get('MAKEFUN_INPUT_DIR') or '/input'
-    out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
-    try:
-        names = [x for x in os.listdir(in_dir) if x.endswith('.in')]
-    except OSError:
-        names = []
-    if names:
-        name = names[0]
-        with open(os.path.join(in_dir, name), 'rb') as f:
-            data = f.read()
-        with open(os.path.join(out_dir, name[:-3] + '.out'), 'wb') as f:
-            f.write(run(data))
-    else:
-        import sys
-        sys.stdout.buffer.write(run(sys.stdin.buffer.read()))
-
-
-if __name__ == '__main__':
-    main()
+ i=os.environ.get('MAKEFUN_INPUT_DIR') or '/input';o=os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
+ nm=[x for x in os.listdir(i) if x.endswith('.in')]
+ if nm:
+  nm=nm[0];open(o+'/'+nm[:-3]+'.out','wb').write(run(open(i+'/'+nm,'rb').read()))
+ else:
+  import sys;sys.stdout.buffer.write(run(sys.stdin.buffer.read()))
+if __name__=='__main__':main()
